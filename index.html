@@ -222,8 +222,6 @@ function renderIntro() {
     '<li>Per scenario: a briefing you can read with no time limit, then <strong>' + limitText + '</strong> to review the reports.</li>' +
     '<li><strong>At most ' + K + ' escalations</strong> per scenario, or none. Escalating is costly: it pauses the team and pages a senior engineer.</li>' +
     '</ul></div>' +
-    '<h3><label for="pid">Participant number (from the study team)</label></h3>' +
-    '<input type="number" id="pid" min="1" max="999" inputmode="numeric" value="' + esc(state.participant || hash || "") + '">' +
     '<h3><label for="exp">Experience with software or machine-learning engineering</label></h3>' +
     '<select id="exp"><option value="">Choose one</option>' +
     [["none", "None"], ["some", "Some (courses or personal projects)"], ["professional", "Professional or research experience"]]
@@ -233,9 +231,13 @@ function renderIntro() {
     '<div class="row"><span></span><button class="primary" id="next">See the example</button></div>' +
     '<p class="muted small">Do this in one sitting, on your own, without looking anything up. Taking part is voluntary and you can stop at any time. No name is recorded and nothing is sent from this page: at the end you copy your answers ' + (DATA.upload_url ? 'into a short form' : 'and send them to the study team') + '.</p>';
   document.getElementById("next").onclick = () => {
-    const pid = Number(document.getElementById("pid").value), exp = document.getElementById("exp").value;
-    if (!Number.isInteger(pid) || pid < 1 || pid > 999 || !exp) { document.getElementById("err").textContent = "Please enter your participant number and choose your experience."; return; }
-    state.participant = pid; state.experience = exp; state.started_at = new Date().toISOString();
+    const exp = document.getElementById("exp").value;
+    if (!exp) { document.getElementById("err").textContent = "Please choose your experience."; return; }
+    // No number to give out: a random one picks the assignment (and tells files apart), unless a
+    // #p=N link fixes it. Only (number - 1) mod ROT matters for the assignment; ROT divides 999996.
+    let pid = Number(hash) || state.participant, how = hash ? "link" : "random";
+    if (!pid) { const r = new Uint32Array(1); crypto.getRandomValues(r); pid = 1 + r[0] % 999996; }
+    state.participant = pid; state.assigned = how; state.experience = exp; state.started_at = new Date().toISOString();
     state.order = makeOrder(pid);
     state.order.forEach((key, pos) => { state.trials[key] = newTrial(key, condFor(byKey[key], pid), pos); });
     state.practice = newTrial("practice", null, -1);
@@ -375,7 +377,7 @@ function renderMain() {
 }
 
 function collect() {
-  return { study_version: DATA.version, dataset: DATA.dataset, split: DATA.split, participant: state.participant, experience: state.experience,
+  return { study_version: DATA.version, dataset: DATA.dataset, split: DATA.split, participant: state.participant, assigned: state.assigned || "", experience: state.experience,
            k: K, limit_seconds: DATA.seconds, started_at: state.started_at, finished_at: state.finished_at,
            order: state.order, trials: state.order.map(k => state.trials[k]), practice: state.practice, comment: state.comment };
 }
